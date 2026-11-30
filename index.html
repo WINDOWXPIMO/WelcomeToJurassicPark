@@ -161,6 +161,9 @@
     const videoState = { id: null, video: null, texture: null, plane: null };
     let soundEnabled = false;
 
+    const mixers = [];   // GLB 애니메이션 재생용
+    const clock = new THREE.Clock();
+
     const camWorld = new THREE.Vector3();
     const objWorld = new THREE.Vector3();
 
@@ -399,6 +402,17 @@
           content.add(fit);
 
           entry.hasModel = true;
+
+          // GLB 애니메이션 재생 (없으면 첫 자세 그대로 고정됨)
+          if (gltf.animations && gltf.animations.length) {
+            const mixer = new THREE.AnimationMixer(model);
+            const clip = THREE.AnimationClip.findByName(gltf.animations, "Armature|Walk")
+              || gltf.animations[0];
+            mixer.clipAction(clip).play();
+            mixers.push(mixer);
+            entry.mixer = mixer;
+          }
+
           layoutPanels(entry);
         },
         undefined,
@@ -435,6 +449,11 @@
       if (!e) return;
 
       e.disposed = true;
+      if (e.mixer) {
+        const mi = mixers.indexOf(e.mixer);
+        if (mi >= 0) mixers.splice(mi, 1);
+        e.mixer.stopAllAction();
+      }
       if (videoState.id === id) clearVideo();
 
       app.scene.remove(e.root);
@@ -511,6 +530,8 @@
 
         // 이미지/영상이 사용자 쪽을 바라보게 회전
         app.scene.onBeforeRender = (renderer, scene, camera) => {
+          const delta = clock.getDelta();
+          mixers.forEach((m) => m.update(delta));
           camera.getWorldPosition(camWorld);
           active.forEach((e) => {
             e.root.getWorldPosition(objWorld);
